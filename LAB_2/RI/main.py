@@ -5,10 +5,10 @@ import nltk
 #@author: The first version of this code is the courtesy of Vadim Selyanik
 
 threshold = 15000 # Frequency threshold in the corpus ??
-dimension = 2000 # Dimensionality for high-dimensional vectors
+dimension = 10000 # Dimensionality for high-dimensional vectors
 lemmatizer = nltk.WordNetLemmatizer()  # create an instance of lemmatizer
 ones_number = 2 # number of nonzero elements in randomly generated high-dimensional vectors
-window_size = 2 #number of neighboring words to consider both back and forth. In other words number of words before/after current word
+window_size = 3 #number of neighboring words to consider both back and forth. In other words number of words before/after current word
 zero_vector = np.zeros(dimension)
 test_name = "new_toefl.txt" # file with TOEFL dataset
 data_file_name = "lemmatized.text" # file with the text corpus
@@ -29,7 +29,6 @@ text_file.close()
 
 dictionary = {} #vocabulary and corresponing random high-dimensional vectors
 word_space = {} #embedings
-
 
 
 
@@ -67,9 +66,9 @@ text_file.close()
 
     # Processing the text to build the embeddings 
 text_file = open(data_file_name, "r")
-lines = [[],[],[],[]] # neighboring lines
+lines = [[],[],[],[],[]] # neighboring lines
 i = 2
-while i < 4:
+while i < 5:
         line = "\n"
         while line == "\n":
             line = text_file.readline()
@@ -85,50 +84,37 @@ while line != "":
             i = 0
             while i < length:
                 if not (word_space.get(words[i]) is None):
-                    k = 1
-                    word_space_vector = word_space[words[i]]
-                    while (i - k >= 0) and (k <= window_size): #process left neighbors of the focus word
-                        word_space[words[i]] = np.add(word_space[words[i]], np.roll(dictionary[words[i - k]], -1))         
-                        k += 1
-                    # Handle different situations if there was not enough neighbors on the left in the current line    
-                    if k <= window_size and (len(lines[1])>0): 
-                        if len(lines[1]) < 2:
-                            if k != 1: #if one word on the left was already added
-                                word_space[words[i]] = np.add(word_space[words[i]], np.roll(dictionary[lines[1][0]], -1)) #update word embedding
-                            else:
-                                word_space[words[i]] = np.add(word_space[words[i]],
-                                                              np.roll(dictionary[lines[1][0]], -1)) #update word embedding
-                                word_space[words[i]] = np.add(word_space[words[i]],
-                                                              np.roll(dictionary[lines[0][len(lines[0]) - 1]], -1)) #update word embedding
-                        else:
-                            if k != 1:
-                                word_space[words[i]] = np.add(word_space[words[i]],
-                                                              np.roll(dictionary[lines[1][len(lines[1]) - 1]], -1)) #update word embedding
-                            else:
-                                word_space[words[i]] = np.add(word_space[words[i]],
-                                                              np.roll(dictionary[lines[1][len(lines[1]) - 1]], -1)) #update word embedding
-                                word_space[words[i]] = np.add(word_space[words[i]],
-                                                              np.roll(dictionary[lines[1][len(lines[1]) - 2]], -1)) #update word embedding
+                    for offset in range(1, window_size + 1):
+                        # Left neighbor at distance `offset` (rolls by -offset)
+                        cur_line = 2
+                        cur_idx = i - offset
+                        while cur_idx < 0:
+                            cur_line -= 1
+                            if cur_line < 0:
+                                cur_idx = -1
+                                break
+                            cur_idx += len(lines[cur_line])
+                        if cur_line >= 0 and 0 <= cur_idx < len(lines[cur_line]):
+                            left_word = lines[cur_line][cur_idx]
+                            if left_word in dictionary:
+                                word_space[words[i]] = np.add(
+                                    word_space[words[i]],
+                                    np.roll(dictionary[left_word], -offset),
+                                )
 
-                    k = 1
-                    while (i + k < length) and (k <= window_size): #process right neighbors of the focus word
-                        word_space[words[i]] = np.add(word_space[words[i]], np.roll(dictionary[words[i + k]], 1)) #update word embedding
-                        k += 1
-                    if k <= window_size:
-                        if len(lines[3]) < 2:
-                            if k != 1:
-                                word_space[words[i]] = np.add(word_space[words[i]], np.roll(dictionary[lines[3][0]], 1)) #update word embedding
-                            else:
-                                word_space[words[i]] = np.add(word_space[words[i]], np.roll(dictionary[lines[3][0]], 1)) #update word embedding
-                                word_space[words[i]] = np.add(word_space[words[i]], np.roll(dictionary[lines[4][0]], 1)) #update word embedding
-                        else:
-                            if k != 1:
-                                word_space[words[i]] = np.add(word_space[words[i]], np.roll(dictionary[lines[3][0]], 1)) #update word embedding
-                            else:
-                                word_space[words[i]] = np.add(word_space[words[i]], np.roll(dictionary[lines[3][0]], 1)) #update word embedding
-                                word_space[words[i]] = np.add(word_space[words[i]],
-                                                          np.roll(dictionary[lines[3][1]], 1))
-
+                        # Right neighbor at distance `offset` (rolls by +offset)
+                        cur_line = 2
+                        cur_idx = i + offset
+                        while cur_line < len(lines) and cur_idx >= len(lines[cur_line]):
+                            cur_idx -= len(lines[cur_line])
+                            cur_line += 1
+                        if cur_line < len(lines) and 0 <= cur_idx < len(lines[cur_line]):
+                            right_word = lines[cur_line][cur_idx]
+                            if right_word in dictionary:
+                                word_space[words[i]] = np.add(
+                                    word_space[words[i]],
+                                    np.roll(dictionary[right_word], +offset),
+                                )
                 i += 1
             lines.pop(0)
         line = text_file.readline()
